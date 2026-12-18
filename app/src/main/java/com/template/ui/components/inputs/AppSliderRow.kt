@@ -22,10 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -86,14 +87,6 @@ object AppSliderDefaults {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-private val SliderState.fraction: Float
-    get() = if (valueRange.endInclusive > valueRange.start) {
-        ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppSlider(
     value: Float,
@@ -118,14 +111,22 @@ fun AppSlider(
     val thumbBg = if (enabled) colors.thumbColor else colors.disabledThumbColor
     val thumbBorder = if (enabled) colors.thumbBorderColor else colors.disabledThumbBorderColor
 
+    // Slider's custom thumb/track slots require the SliderState overload; keep the state
+    // in sync with the caller-owned value so this stays a controlled component.
+    val sliderState = rememberSliderState(value = value, steps = steps, trackRange = valueRange)
+    SideEffect {
+        if (sliderState.value != value) sliderState.value = value
+    }
+
     Slider(
-        value = value,
-        onValueChange = onValueChange,
+        state = sliderState,
+        onValueChange = {
+            sliderState.value = it
+            onValueChange(it)
+        },
         modifier = modifier
             .height(24.dp)
             .appFocusRing(visible = false, shape = AppSliderDefaults.TrackShape, ringColor = AppTheme.colors.accent),
-        valueRange = valueRange,
-        steps = steps,
         enabled = enabled,
         interactionSource = interactionSource,
         thumb = {
@@ -146,14 +147,14 @@ fun AppSlider(
                     ),
             )
         },
-        track = { sliderState ->
+        track = { state ->
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(AppSliderDefaults.TrackHeight)
                     .clip(AppSliderDefaults.TrackShape),
             ) {
-                val fraction = sliderState.fraction
+                val fraction = state.coercedValueAsFraction
                 val heightPx = size.height
                 val cornerRadius = CornerRadius(heightPx / 2f, heightPx / 2f)
 
